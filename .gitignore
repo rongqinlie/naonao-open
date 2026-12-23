@@ -1,0 +1,68 @@
+# 依赖
+node_modules/
+
+# 构建产物
+/build/
+dist/
+/apps/updateServer/build/
+/apps/updateServer/public/
+/apps/updateServer/releases/
+/compat/macIntel/generated/
+/packages/startup/assets/macX64/
+/packages/startup/assets/macArm64/
+*.tsbuildinfo
+
+# 运行时数据（不得提交）
+/data/
+/work/
+/backup/
+/uploads/
+/logs/
+/composeRelease.yaml
+/composeNext*
+*.pid
+*.log
+
+# 环境与密钥
+.env
+.env.*
+!.env.example
+*.p12
+*.pfx
+*.p8
+*.pem
+*.key
+*.keystore
+*.jks
+*.mobileprovision
+*.keychain
+*.keychain-db
+
+# 测试与调试产物
+coverage/
+playwright-report/
+test-results/
+.playwright-mcp/
+
+# 本地工具与缓存
+.tmp/
+.hutch/
+.cottontail-tmp/
+.cache/
+.turbo/
+.vite/
+.eslintcache
+.vscode
+.idea/
+*.iml
+*.swp
+*~
+
+# macOS / exFAT 卷
+.DS_Store
+._*
+Thumbs.db
+[Dd]esktop.ini
+.Spotlight-V100/
+.fseventsd/
+$RECYCLE.BIN/
