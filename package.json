@@ -1,7 +1,7 @@
 {
   "name": "toonflow",
   "private": true,
-  "description": "naonao 是基于 Toonflow 的 AI 画布和短剧创作工具，支持自托管和自定义模型。",
+  "description": "naonao 是 DeepSeek Harness 的开源视频生成插件，支持本地分镜渲染，也可连接自托管服务调用 AI 视频模型、编辑画布。",
   "author": "HBAI-Ltd <ltlctools@outlook.com>",
   "license": "MIT",
   "homepage": "https://github.com/rongqinlie/naonao-open#readme",
