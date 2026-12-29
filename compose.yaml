@@ -16,6 +16,7 @@ services:
       - TZ=Asia/Shanghai
       - NAONAO_COOKIE_SECURE=${NAONAO_COOKIE_SECURE:-false}
       - NAONAO_LOCAL_PASSWORD=${NAONAO_LOCAL_PASSWORD:?请先设置 16 至 256 位工作区密码}
+      - NAONAO_HARNESS_TOKEN=${NAONAO_HARNESS_TOKEN:-}
     volumes:
       - "${NAONAO_DATA_DIR:-studioData}:/app/data"
     cpus: "2.0"

@@ -14,6 +14,25 @@ function loadPassword() {
 }
 
 const passwordHash = loadPassword();
+
+function loadHarnessToken() {
+  const token = process.env.NAONAO_HARNESS_TOKEN;
+  delete process.env.NAONAO_HARNESS_TOKEN;
+  if (!token) return;
+  const hash = createHash("sha256").update(token).digest();
+  if (!/^[\w-]{32,128}$/.test(token) || timingSafeEqual(passwordHash, hash)) {
+    throw new Error("NAONAO_HARNESS_TOKEN 须独立生成，使用 32 至 128 位字母、数字、下划线或连字符");
+  }
+  return hash;
+}
+
+const harnessTokenHash = loadHarnessToken();
+
+export function verifyHarnessToken(header?: string) {
+  return !!harnessTokenHash && !!header?.startsWith("Bearer ") &&
+    timingSafeEqual(harnessTokenHash, createHash("sha256").update(header.slice(7)).digest());
+}
+
 export type PlatformSession = {
   sessionId: string;
   userId: string;

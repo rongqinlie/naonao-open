@@ -211,6 +211,12 @@ async function load(cwd: string, taskId: string, key: string) {
   return task;
 }
 
+async function loadOwned(cwd: string, taskId: string, key: string, owner?: Required<TaskOwner>) {
+  const task = await load(cwd, taskId, key);
+  if (owner && (!task || task.record.nodeId !== owner.nodeId || task.record.canvasPath !== owner.canvasPath)) invalid("未找到该节点的任务", 404);
+  return task;
+}
+
 async function resumable(task: MediaTask) {
   const { checkpoint, state } = task.record;
   if (state !== "running" && state !== "interrupted") return false;
@@ -312,7 +318,8 @@ async function launch(task: MediaTask, resume: boolean, exclusive = false) {
   void execute(task, resume);
 }
 
-export async function start(cwd: string, taskId: string, mediaType: "image" | "video" | "audio", request: MediaGenerationRequest, owner: TaskOwner = {}) {
+export async function start(cwd: string, taskId: string, mediaType: "image" | "video" | "audio",
+  request: MediaGenerationRequest, owner: TaskOwner = {}, prepare?: () => Promise<void>) {
   cwd = await realpath(cwd);
   const key = taskPath(cwd, taskId);
   const parsed = requestSchemas[mediaType].parse(request);
@@ -330,6 +337,7 @@ export async function start(cwd: string, taskId: string, mediaType: "image" | "v
       if (current.persistenceError) await persist(current);
       return snapshot(current);
     }
+    await prepare?.();
     const now = Date.now();
     const task: MediaTask = { key, blobs: [], active: false, record: {
       version: 1, taskId, cwd, mediaType, request: parsed, ...owner, state: "running", createdAt: now, updatedAt: now, checkpoint: {},
@@ -341,14 +349,18 @@ export async function start(cwd: string, taskId: string, mediaType: "image" | "v
   });
 }
 
-export async function status(cwd: string, taskIds: string[], resume = false) {
+export async function status(cwd: string, taskIds: string[], resume = false, owner?: Required<TaskOwner>) {
   cwd = await realpath(cwd);
   return Promise.all(taskIds.map(taskId => {
     const key = taskPath(cwd, taskId);
     return locked(key, async () => {
-      const task = await load(cwd, taskId, key);
+      const task = await loadOwned(cwd, taskId, key, owner);
       if (!task) return { taskId, state: "interrupted" as const, resumable: false, result: error<GeneratedMedia[]>("生成任务不存在", null, 404) };
       if (task.persistenceError) await persist(task);
+      // 插件查询不启动供应商请求，服务重启后由用户明确确认恢复。
+      if (owner && !resume && !task.active && task.record.state === "running") {
+        return { ...await snapshot(task), state: "interrupted" as const };
+      }
       if (!task.active && (task.record.state === "running" || (resume && task.record.state === "interrupted"))) {
         if (await resumable(task)) await launch(task, true);
         else {
@@ -362,12 +374,22 @@ export async function status(cwd: string, taskIds: string[], resume = false) {
   }));
 }
 
-export async function cancel(cwd: string, taskIds: string[]) {
+export async function resultFile(cwd: string, taskId: string, owner: Required<TaskOwner>) {
+  cwd = await realpath(cwd);
+  const key = taskPath(cwd, taskId);
+  return locked(key, async () => {
+    const task = await loadOwned(cwd, taskId, key, owner);
+    if (task?.record.state !== "succeeded") invalid("任务尚未完成", 409);
+    return task.record.checkpoint.files?.find(file => file.index === 0);
+  });
+}
+
+export async function cancel(cwd: string, taskIds: string[], owner?: Required<TaskOwner>) {
   cwd = await realpath(cwd);
   await Promise.all(taskIds.map(taskId => {
     const key = taskPath(cwd, taskId);
     return locked(key, async () => {
-      let task = await load(cwd, taskId, key);
+      let task = await loadOwned(cwd, taskId, key, owner);
       const now = Date.now();
       const exclusive = !task;
       if (!task) {

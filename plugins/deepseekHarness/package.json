@@ -1,0 +1,37 @@
+{
+  "name": "dsh-plugin-naonao-video",
+  "version": "1.0.0",
+  "description": "naonao 短视频制作 · 在 DeepSeek Harness 本地渲染分镜或调用自托管视频模型",
+  "type": "module",
+  "license": "MIT",
+  "homepage": "https://github.com/rongqinlie/naonao-open#deepseek-harness",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/rongqinlie/naonao-open.git",
+    "directory": "plugins/deepseekHarness"
+  },
+  "main": "./dist/index.js",
+  "files": ["bundle.yml", "dist/index.js", "dist/renderer.js"],
+  "dsh": { "bundle": { "patch": "./bundle.yml" } },
+  "scripts": {
+    "build": "bun build.ts && bun pm pack --ignore-scripts --filename ../deepseekHarness.tgz"
+  },
+  "dependencies": {
+    "@fontsource-variable/noto-sans-sc": "6.0.0",
+    "async-mutex": "0.5.0",
+    "canvaskit-wasm": "0.42.0",
+    "h264-mp4-encoder": "2.0.0",
+    "image-size": "2.4.0",
+    "stubborn-fs": "2.0.0",
+    "zod": "4.6.2"
+  },
+  "devDependencies": {
+    "@deepseek-ai/cordis": "4.3.0",
+    "@deepseek-ai/dsh-fs": "0.4.0-rc.1",
+    "@deepseek-ai/dsh-launch-environment": "0.4.0-rc.1",
+    "@deepseek-ai/dsh-sandbox-policy": "0.4.0-rc.1",
+    "@deepseek-ai/dsh-tools": "0.4.0-rc.1",
+    "@deepseek-ai/dsh-working-directory": "0.4.0-rc.1",
+    "@types/node": "26.5.0"
+  }
+}

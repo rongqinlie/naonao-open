@@ -6,6 +6,67 @@ naonao 是基于 [Toonflow](https://github.com/HBAI-Ltd/Toonflow-app) 开发的 
 
 **剧本 → 角色与分镜 → 分镜图 → 视频 → 成片**。导入、拆分、编辑和编排都可以离线完成。AI 设计、生图和生视频使用你配置的供应商，费用以所选服务为准。
 
+想在 DeepSeek Harness 中直接出片，可以先[安装视频插件](#deepseek-harness)。本地分镜渲染无需部署服务器。
+
+## DeepSeek Harness
+
+[下载插件包](https://raw.githubusercontent.com/rongqinlie/naonao-open/openSource/plugins/deepseekHarness.tgz) · [查看源码](./plugins/deepseekHarness) · [Harness 插件安装机制](https://github.com/deepseek-ai/deepseek-harness/blob/master/docs/user/develop/basic/publish.zh.md)
+
+### 安装后生成第一条视频
+
+保留下载的 `deepseekHarness.tgz`，在它所在目录打开终端。首次安装会联网下载依赖。按使用的配置选择一条命令。
+
+- **macOS 桌面版**　先打开一次 DeepSeek Harness 并完全退出，使用应用自带的命令安装，然后重新打开应用。
+
+  ```sh
+  "/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh" plugin --profile desktop add "$PWD/deepseekHarness.tgz"
+  ```
+
+- **Web 版**　使用已安装的 `dsh`，安装后重启对应的配置。使用其他配置时，将 `web` 换成实际名称。
+
+  ```sh
+  dsh plugin --profile web add "$PWD/deepseekHarness.tgz"
+  ```
+
+在 Harness 里打开一个可写的本地工作区，新建对话并发送这段话。
+
+> 用 naonao_render_video 做一条 6 秒的 9:16 竖屏短片。第一镜 3 秒，标题「破晓」，副标题「第一道光越过山脊」。第二镜 3 秒，标题「出发」，副标题「沿着晨光向前」。使用内置山景，完成后给我 MP4 的文件路径。
+
+本机渲染会制作带字幕和运镜的无声视频，可用工作区内的 PNG、JPEG、WebP 做背景。没有图片时使用程序绘制的动态山景。支持 16:9、9:16、1:1，短边 720 像素，24 帧每秒，H.264 编码。每条 1 至 12 镜，每镜 1 至 15 秒，总长不超过 60 秒。单图最多 8 MB、1600 万像素，合计最多 32 MB。图片路径须相对于当前工作区，使用正斜杠，不能引用隐藏目录、外部网址或上级目录。成片写入工作区根目录，工具返回 `file`、`bytes` 和 `sha256`。
+
+本机渲染无需视频模型密钥，渲染期间素材留在本机。Harness 对话模型的配置和费用由 Harness 管理。需要根据提示词生成新画面时，请连接自托管视频模型。
+
+### 连接 naonao 画布和视频模型
+
+1. 按下文部署当前版本的 naonao。另用 `openssl rand -hex 24` 生成专用令牌，填入服务端 `.env` 的 `NAONAO_HARNESS_TOKEN`。它必须与工作区密码不同，留空时所有 Harness 接口关闭。重建并重启服务。
+2. 在 Harness 的用户配置 `$DSH_HOME/.env`（通常是 `~/.dsh/.env`）中设置同一个 `NAONAO_HARNESS_TOKEN` 和 `NAONAO_HARNESS_URL`，重启 Harness。Compose 默认地址为 `http://127.0.0.1:3100`，直接启动 Bun 时为 `http://127.0.0.1:3000`。远程地址只接受 HTTPS 站点根地址。插件只从进程环境和用户配置读取这两个值，不从对话工作区的 `.env` 读取。
+3. 在 naonao 的「设置 → 媒体模型」添加并配置视频供应商。想先验证画布流程，可选择「本地运镜」，使用服务端 FFmpeg 将单张图缓慢推进或拉远，无需外部供应商。将一张分镜图放到 Harness 工作区，命名为 `scene.png`，然后发送下面这段话。
+
+> 先用 naonao_video_models 查询模型。用 localMotion 的 slowZoom 做镜头 sunrise01，使用 singleImage 模式，图片为 scene.png，画幅 16:9，720p，4 秒，提示词「缓慢拉远」。提交后用原编号查询直到完成，给我成片和画布的路径。
+
+| 工具 | 用途 |
+| --- | --- |
+| `naonao_render_video` | 在 Harness 本机渲染图文分镜，不连接 naonao 服务 |
+| `naonao_video_models` | 查询连接状态及服务端可用模型、模式、时长和分辨率 |
+| `naonao_generate_video` | 按模型能力提交文生视频、单图、首尾帧或多图参考任务，最多 4 张图 |
+| `naonao_video_status` | 在原工作区按 `requestId` 复查，完成后校验并保存视频。仅在 `interrupted` 且 `resumable` 为真时使用 `resume` |
+| `naonao_cancel_video` | 停止本地任务，已接单的供应商仍可能计费 |
+
+视频令牌允许调用已配置的付费视频模型。请仅在可信的个人实例中使用，勿将它发送到对话、提交到仓库或填入共享项目。提交、主动恢复和取消会请求 Harness 授权。提交前请核对目标供应商、提示词、素材和费用。模型密钥保存在 naonao 服务端。
+
+每个新镜头指定一个独立的 `requestId`，使用 1 至 64 位字母、数字、下划线或连字符，首字符为字母或数字。连接中断时保留原工作区和原编号，先复查，避免重复计费。成片最大 100 MB，同名异内容的文件不会被覆盖。在 naonao 首页打开已有目录 `deepseekHarness`，按返回的 `canvas` 切换到对应画布，可继续编辑分镜图、连线、提示词和视频节点。
+
+### 从源码构建插件
+
+从仓库根目录执行，输出为 `plugins/deepseekHarness.tgz`。卸载时使用原来的命令行工具和配置，将 `add` 及其后面的路径换成 `remove dsh-plugin-naonao-video`，然后重启 Harness。
+
+```sh
+bun install --frozen-lockfile --ignore-scripts
+cd plugins/deepseekHarness
+npm install --ignore-scripts --no-package-lock
+bun run build
+```
+
 ## 第一次运行
 
 在新目录克隆仓库。已下载源码时直接进入仓库根目录。
