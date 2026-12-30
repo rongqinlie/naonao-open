@@ -1,33 +1,188 @@
-# naonao · DeepSeek Harness 视频生成插件
+# naonao · DeepSeek Harness 开源视频生成插件
 
-naonao 是一款开源的 DeepSeek Harness 视频生成插件。在对话里描述镜头、指定图片和字幕，插件就能把视频保存到当前工作区。
+在 DeepSeek Harness 桌面版里描述一个镜头，先让 **Seedream 5.0 Flash** 画出分镜，确认画面后，再让 **Seedance 2.0 Fast** 用这张图作为首帧生成视频。插件把一张 JPG 和一条 MP4 保存到你选的本地文件夹。
 
-**[下载插件 deepseekHarness.tgz](https://raw.githubusercontent.com/rongqinlie/naonao-open/openSource/plugins/deepseekHarness.tgz)** · [插件源码](./plugins/deepseekHarness) · [工具列表](#插件工具) · [MIT 许可证](./LICENSE)
+**[下载插件 v1.1.0](https://raw.githubusercontent.com/rongqinlie/naonao-open/openSource/plugins/deepseekHarness.tgz)** · [已安装，开始配置方舟](#ark-setup) · [已配置，直接复制对话](#first-video) · [中断后取片](#recover-video) · [插件源码](./plugins/deepseekHarness) · [MIT 许可证](./LICENSE)
 
-- **本地渲染**　用文字和已有图片制作带字幕和运镜的无声 MP4。只需安装插件，无需部署 naonao 服务或提供视频模型密钥。
-- **AI 视频生成**　[连接自托管服务](#接入视频模型和画布)后，可调用已配置的视频模型生成新画面，取回成片，并在配套画布上继续编辑。
+| 你想做什么 | 需要准备什么 |
+| --- | --- |
+| 用 AI 生成分镜图和视频 | 能正常对话的 Harness 桌面版、已开通的两个火山方舟模型和一个专用 API Key。按下方步骤操作即可，无需部署服务 |
+| [在本机预演分镜](#本地分镜预演) | 文字或已有图片。输出无声图文短片，不调用生图或视频模型 |
+| [使用其他视频供应商或编辑画布](#接入视频模型和画布) | 可选的 naonao 自托管服务。方舟直连的结果保存在本地，不会自动创建画布 |
 
 <a name="deepseek-harness"></a>
 
 ## 安装插件
 
-先安装 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness)。下载上方的插件包，保留原文件，在它所在目录打开终端。按使用的版本选择一条命令。首次安装会联网下载依赖。
+已安装 `dsh-plugin-naonao-video` **1.1.0** 的用户可直接跳到[配置方舟](#ark-setup)。
 
-- **macOS 桌面版**　先打开一次 DeepSeek Harness 并完全退出，使用应用自带的命令安装，然后重新打开应用。
+1. 安装 [DeepSeek Harness 桌面版](https://github.com/deepseek-ai/deepseek-harness/releases)，打开一次，按应用引导配置对话模型，确认能正常聊天。然后**完全退出应用**，macOS 按 `⌘Q`。
+2. [下载 deepseekHarness.tgz](https://raw.githubusercontent.com/rongqinlie/naonao-open/openSource/plugins/deepseekHarness.tgz) 到「下载」文件夹，保留原包，无需解压。也可以在 GitHub 打开 [插件包](./plugins/deepseekHarness.tgz)，点击 **Download raw file**。请使用这个 `.tgz` 文件，仓库的 ZIP 包用于查看源码。
+3. 按系统选择下面一组命令。首次安装需要联网获取依赖。命令使用桌面版自带的工具，安装目标是 `desktop`。若文件名或位置不同，请相应调整路径。
 
-  ```sh
-  "/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh" plugin --profile desktop add "$PWD/deepseekHarness.tgz"
-  ```
+**macOS**　将应用放在「应用程序」目录，打开「终端」，复制执行以下命令。
 
-- **Web 版**　使用已安装的 `dsh`，安装后重启对应的配置。使用其他配置时，将 `web` 换成实际名称。
+```sh
+dsh="/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh"
+"$dsh" plugin --profile desktop add "$HOME/Downloads/deepseekHarness.tgz" --ignore-scripts
+"$dsh" plugin --profile desktop list
+```
 
-  ```sh
-  dsh plugin --profile web add "$PWD/deepseekHarness.tgz"
-  ```
+<details>
+<summary>Windows 桌面版安装命令</summary>
 
-安装后，插件列表中应出现 `dsh-plugin-naonao-video`。要卸载插件，使用原来的命令和配置，将 `add` 及其后面的路径换成 `remove dsh-plugin-naonao-video`，然后重启 Harness。详见 [Harness 官方插件安装说明](https://github.com/deepseek-ai/deepseek-harness/blob/master/docs/user/develop/basic/publish.zh.md)。
+在包含 DeepSeek Harness 可执行文件的安装目录打开 PowerShell。按[官方桌面版目录结构](https://github.com/deepseek-ai/deepseek-harness/blob/master/apps/desktop/README.zh.md)使用随附的 `dsh.cmd`。
+
+```powershell
+$dsh = ".\resources\runtime\cli\bin\dsh.cmd"
+& $dsh plugin --profile desktop add "$HOME\Downloads\deepseekHarness.tgz" --ignore-scripts
+& $dsh plugin --profile desktop list
+```
+
+</details>
+
+列表中应有 `dsh-plugin-naonao-video`。安装后请保留下载的包，完成下方密钥配置再启动应用。本版已在 macOS 的 DeepSeek Harness 桌面版 `0.2.3-alpha.2` 上通过真实对话生成分镜图和视频。
+
+<details>
+<summary>升级、卸载、校验安装包和 Web 版安装</summary>
+
+- **升级**　如果之前从同一路径安装过旧包，先完全退出桌面版，在原命令中把 `add` 和后面的全部参数替换为 `remove dsh-plugin-naonao-video`，再执行上面的安装和列表命令，避免继续加载旧代码。仅卸载时执行移除命令即可。重新打开应用后生效。
+- **校验**　在 macOS 运行 `shasum -a 256 "$HOME/Downloads/deepseekHarness.tgz"`。v1.1.0 安装包的 SHA-256 为 `dc7bd932c04e77af06c102b24eefd668f8343b90fc78bd5359b530162bcfbf7f`。
+- **Web 版**　在下载目录使用已安装的 `dsh` 执行 `dsh plugin --profile web add "$PWD/deepseekHarness.tgz" --ignore-scripts`，随后重启对应的配置。使用其他配置时把 `web` 换成实际名称。参见 [Harness 插件文档](https://github.com/deepseek-ai/deepseek-harness/blob/master/docs/user/develop/basic/publish.zh.md)。
+
+</details>
+
+<a name="ark-setup"></a>
+
+## 一次性配置火山引擎方舟
+
+Harness 的对话模型负责理解你的要求和调用插件。图片和视频由你的火山方舟账号生成并分别计费。已有 DeepSeek 对话权限的用户仍需配置方舟。
+
+### 1. 开通两个模型
+
+登录[火山方舟控制台](https://console.volcengine.com/ark)，选择北京区域（`cn-beijing`）和本次使用的资源项目，打开「[开通管理](https://console.volcengine.com/ark/region%3Acn-beijing/docs/activation-management) → 模型 → 视觉模型」。按下表搜索，逐个确认状态为「已开通」。
+
+| 用途 | 模型 | 插件 v1.1.0 使用的 Model ID |
+| --- | --- | --- |
+| 文字生成一张分镜图 | [Seedream 5.0 Flash](https://console.volcengine.com/ark/region%3Acn-beijing/docs/image-generation-api) | `doubao-seedream-5-0-flash-260915` |
+| 用分镜图作为首帧生成视频 | [Seedance 2.0 Fast](https://console.volcengine.com/ark/region%3Acn-beijing/docs/create-video-generation-task-api) | `doubao-seedance-2-0-fast-260128` |
+
+开通前请核对[模型价格](https://console.volcengine.com/ark/region%3Acn-beijing/docs/model-pricing)和 [Seedance 开通条件](https://docs.volcengine.com/docs/ark/seedance-model-activation-usage-and-refund?lang=zh)。按方舟当前规则，开通期间余额中最多 200 元可能暂不可提现。首次体验建议先做一张图、一个短镜头，并在方舟设置用量上限。
+
+### 2. 创建一个专用 API Key
+
+在同一资源项目进入「[API Key 管理](https://console.volcengine.com/ark/region%3Acn-beijing/docs/manage-api-keys) → 创建 API Key」。建议命名为 `naonao`，选择「自定义权限 → Model ID」，只勾选表中两个模型。创建后复制这一个 Key，下一步把它保存在本机。
+
+### 3. 把 Key 写入 Harness 用户配置
+
+完全退出 Harness。插件从启动进程的环境变量或 Harness 用户目录的 `.env` 读取密钥。macOS 默认路径为 `~/.dsh/.env`，Windows 为 `%USERPROFILE%\.dsh\.env`。若已自定义 `DSH_HOME`，请打开该目录下的 `.env`。
+
+**macOS**　在终端执行以下命令。它会保留已有配置，并用文本编辑器打开文件。
+
+```sh
+mkdir -p "$HOME/.dsh"
+(umask 077 && touch "$HOME/.dsh/.env")
+chmod 600 "$HOME/.dsh/.env"
+nano "$HOME/.dsh/.env"
+```
+
+**Windows**　在 PowerShell 执行 `notepad "$HOME\.dsh\.env"`。若提示新建，确认文件名为 `.env`，保存时不要附加 `.txt`。
+
+在文件中新增下面一行，把等号右侧全部替换为刚复制的方舟 API Key。如果变量已存在，直接修改原行，保留其他配置。无需填模型 ID、接入点或服务地址。
+
+```dotenv
+NAONAO_ARK_API_KEY=替换为你的方舟专用密钥
+```
+
+使用 nano 时按 `Control+O`、回车保存，再按 `Control+X` 退出。**重新打开 DeepSeek Harness**，修改密钥后也要完全退出再启动。
+
+> 请勿把 Key 发进对话、写到项目目录、提交到 Git 或展示在截图里。插件会向方舟发送生图提示词，生成视频时还会发送视频提示词和你选中的首帧。请先确认素材可以上传。
+
+<a name="first-video"></a>
 
 ## 在对话中生成第一条视频
+
+在桌面版点击「添加工作区」，选择一个可写的本地文件夹，例如 `coastDemo`。点击「新建会话」，选择支持工具调用的对话模型，把权限设为「工作区内修改」。下面三段话**在同一个会话里依次发送**，每次等上一轮完成。示例会生成一条带环境声的 6 秒横屏视频。
+
+### 第 1 轮　只查模型
+
+```text
+请只调用 naonao_video_models，列出火山方舟的生图模型和视频模型。
+核对能否看到 Seedream 5.0 Flash 和 Seedance 2.0 Fast，告诉我各自的模型 ID。
+不要读取配置文件，不要生成图片或视频。
+```
+
+检查结果里的 `imageModels` 是否包含 Seedream、`models` 是否包含 Seedance，二者的 `providerId` 都应为 `volcengineArk`。列表表示账号可见的模型，实际生成还需要模型已开通且 Key 已获授权。若缺少任意一个，先看[常见问题](#ark-help)。
+
+### 第 2 轮　生成一张分镜图，停下来选画面
+
+```text
+用 naonao_generate_image 调用火山方舟的 Seedream 5.0 Flash。
+请求编号 requestId 用 coast01Frame，画幅 16:9，只生成一张分镜图。
+清晨的海滩，一只白鹭立在浅水里，翅膀微张。低机位，逆光勾亮羽毛，
+远处右侧有一座红白灯塔。写实电影摄影，画面中不要文字。
+把 JPG 保存到当前工作区，告诉我 file、尺寸和 sha256。等我确认，先不要生成视频。
+```
+
+核对授权框里的模型、画幅和请求编号，再点「允许一次」。成功后按 `file` 打开工作区里的 `.jpg`，检查主体、构图和光线。若要重画，明确要求再生成一张，并用新编号，例如 `coast02Frame`。每次重画都可能产生费用。
+
+### 第 3 轮　让分镜动起来，直至取回 MP4
+
+```text
+我确认使用 coast01Frame 的分镜原图。用 naonao_generate_video 调用火山方舟的
+Seedance 2.0 Fast，requestId 用 coast01Video。只提交一次，使用 singleImage 模式，
+把上一轮返回的 file 作为 images 里唯一的首帧。16:9，720p，6 秒，generateAudio=true。
+白鹭迎风起飞，脚尖掠过水面，带起几滴水。镜头平稳跟随它飞向灯塔，
+保留海浪声和扇动翅膀的声音，无配乐。不要使用本地渲染。
+提交后只用 naonao_video_status 查询 coast01Video，每次 waitSeconds 设为 40。
+运行中就继续查询，成功后告诉我 MP4 的 file 和 taskId，并比对首帧与分镜图的摘要。
+如果失败或接单状态不明，停下来告诉我原因，不要再次提交。
+```
+
+1. 再次核对授权框，确认模型为 Seedance 2.0 Fast、上传 **1 张图**、时长 **6 秒**、分辨率 **720p**，再点「允许一次」。
+2. `state=running` 表示任务已提交。记下 `requestId` 和方舟返回的 `taskId`。取片由 `naonao_video_status` 完成。
+3. 看到 `state=succeeded` 和 `file` 后，在工作区按 `file` 给出的文件名打开 MP4 即可播放。视频回执的 `firstFrameSha256` 应与分镜图的 `sha256` 一致，这可以确认提交的是选中的原图。视频文件本身另有一个 `sha256`。
+
+**已有首帧时**，把图片放到工作区，例如 `images/scene.jpg`。跳过第 2 轮，把第 3 轮的图片来源改为「只用工作区的 `images/scene.jpg` 作首帧」，选用相同画幅和新的请求编号即可。
+
+<details>
+<summary>熟悉流程后，怎样用一句话发起新镜头？</summary>
+
+下面是一条独立的新镜头，会另行计费。平时只需描述画面和动作，让 Harness 处理工具参数，保留看图确认和分次授权。
+
+> 用 naonao 直连火山方舟做一条 6 秒、720p 的竖屏视频。先查模型，用 Seedream 5.0 Flash 画一张 9:16 的分镜，雨后巷口，一只橘猫蹲在蓝色屋檐下。等我确认图片后，用这张原图作为首帧，让 Seedance 2.0 Fast 生成橘猫伸懒腰、抖落水珠的镜头。每步只提交一次，用原视频编号查到完成，把 MP4 保存到工作区。遇到错误就停下来。
+
+</details>
+
+<a name="recover-video"></a>
+
+### 断线或重启后继续取片
+
+回到**原工作区和原目录**，保留原文件和 Harness 配置。重开会话也可以。将下面的编号换成提交视频时使用的 `requestId`，不要填生图编号或平台的 `taskId`。
+
+```text
+只调用 naonao_video_status 查询原视频 coast01Video，waitSeconds 设为 40。
+如果仍在运行就继续查，成功后把 MP4 保存到原工作区，告诉我文件位置。
+如果找不到回执或任务失败就停下，禁止再调用生成工具。
+```
+
+方舟[视频下载链接有效期为 24 小时](https://console.volcengine.com/ark/region%3Acn-beijing/docs/get-video-generation-task-api)，请及时取片。已保存在本地的文件可继续播放。如果生图没有返回结果，或视频没有拿到回执，先去方舟核对用量和任务记录。关闭对话不会自动撤销已提交的任务。
+
+<a name="ark-help"></a>
+
+## 方舟直连常见问题
+
+| 现象 | 如何处理 |
+| --- | --- |
+| 对话找不到 `naonao_generate_image` | 确认安装在 `desktop`、插件版本是 1.1.0。完全退出应用再重开并新建会话。旧包可按上方升级步骤重装 |
+| 只看到 `local: true`，或没有方舟模型 | `local` 表示可在本机预演。核对用户目录中的 `.env`、变量拼写和启动环境，项目目录里的 `.env` 不生效。修改后重启 |
+| 返回 HTTP 401、403 或 404 | 401 先检查 Key 是否有效。403 或 404 先核对资源项目、模型开通状态、两个 Model ID 的授权以及 Key 的访问限制 |
+| 找不到图片，或首帧尺寸不符 | 使用当前工作区内的相对路径和正斜杠。仅限单张 JPG、PNG 或 WebP，最大 8 MB、1600 万像素，每边 300 至 6000 像素，画幅与视频一致 |
+| 想做竖屏、无声或更长的视频 | 生图和视频同时选 `9:16`，也支持 `16:9`、`1:1`。时长可选 4 至 15 秒的整数，支持 480p、720p。无声时用 `generateAudio=false`，这也是默认值 |
+| 相同编号对应的参数或图片已变 | 复查原任务用原编号。确认要另做一版时才用新编号。`requestId` 长 1 至 64 个字符，仅限英文字母、数字、下划线和连字符，首字符为字母或数字 |
+| 想停止正在生成的方舟视频 | 到方舟控制台核对原任务。插件的取消和主动恢复功能仅适用于自托管服务 |
+
+## 本地分镜预演
 
 在 Harness 中打开一个可写的本地工作区，新建对话，发送下面这段话。这个示例不需要准备图片。
 
@@ -51,10 +206,11 @@ naonao 是一款开源的 DeepSeek Harness 视频生成插件。在对话里描�
 | 工具 | 用途 |
 | --- | --- |
 | `naonao_render_video` | 在 Harness 本机渲染图文分镜，不连接 naonao 服务 |
-| `naonao_video_models` | 查询连接状态及服务端可用模型、模式、时长和分辨率 |
-| `naonao_generate_video` | 按模型能力提交文生视频、单图、首尾帧或多图参考任务，最多 4 张图 |
+| `naonao_video_models` | 查询分镜模型 `imageModels`、视频模型 `models`、模式、时长和分辨率 |
+| `naonao_generate_image` | 使用方舟 Seedream 生成一张 JPEG 分镜图，将返回的 `file` 放入视频工具的 `images` |
+| `naonao_generate_video` | 方舟直连使用一张首帧图。自托管服务按模型能力支持文生视频、单图、首尾帧或多图参考，最多 4 张图 |
 | `naonao_video_status` | 在原工作区按 `requestId` 复查，完成后校验并保存视频。仅在 `interrupted` 且 `resumable` 为真时使用 `resume` |
-| `naonao_cancel_video` | 停止本地任务，已接单的供应商仍可能计费 |
+| `naonao_cancel_video` | 仅停止自托管任务，已接单的供应商仍可能计费。方舟直连任务请到方舟控制台管理 |
 
 ## 接入视频模型和画布
 
@@ -66,7 +222,7 @@ naonao 是一款开源的 DeepSeek Harness 视频生成插件。在对话里描�
 
 **用 AI 生成新画面**　如果已有支持文生视频的供应商，可以直接在 Harness 中描述想要的镜头。
 
-> 先用 naonao_video_models 查找支持文生视频的模型。我要拍一段清晨的海岸，镜头贴着浪花缓慢向前，远处的灯塔逐渐清晰。列出可用的模型、时长和分辨率，等我确认后再用 naonao_generate_video 提交，镜头编号 coast01。用 naonao_video_status 取回成片，告诉我视频和画布的位置。
+> 先用 naonao_video_models 查找支持文生视频的模型。我要拍一段清晨的海岸，镜头贴着浪花缓慢向前，远处的灯塔逐渐清晰。列出可用的模型、时长和分辨率，等我确认后再用 naonao_generate_video 提交，镜头编号 coastStudio01。用 naonao_video_status 取回成片，告诉我视频和画布的位置。
 
 **用已有图片验证画布流程**　可在服务端选择「本地运镜」。它用 FFmpeg 将单张图缓慢推进或拉远，无需外部供应商。将一张分镜图放到 Harness 工作区，命名为 `scene.png`，然后发送下面这段话。
 
@@ -78,7 +234,7 @@ naonao 是一款开源的 DeepSeek Harness 视频生成插件。在对话里描�
 
 ## 部署配套服务
 
-仅在需要调用视频模型或编辑画布时部署。配套服务基于 [Toonflow](https://github.com/HBAI-Ltd/Toonflow-app) 开发，包含 Web 画布和独立服务端，使用工作区密码登录。同一实例共享项目、素材、密钥和插件，需要隔离时请为每位用户分配独立的服务、端口和数据目录。
+仅在需要自托管视频服务或编辑画布时部署。使用方舟直连或本地预演时可以跳过本节。配套服务基于 [Toonflow](https://github.com/HBAI-Ltd/Toonflow-app) 开发，包含 Web 画布和独立服务端，使用工作区密码登录。同一实例共享项目、素材、密钥和插件，需要隔离时请为每位用户分配独立的服务、端口和数据目录。
 
 在新目录克隆仓库。已下载源码时直接进入仓库根目录。
 

@@ -9,8 +9,17 @@ import type {} from "@deepseek-ai/dsh-sandbox-policy";
 import { realpath, writeAtomic } from "@toonflow/file";
 import { imageSize } from "image-size";
 
-const maxImageBytes = 8 * 1024 * 1024;
+export const maxImageBytes = 8 * 1024 * 1024;
 export const maxVideoBytes = 100 * 1024 * 1024;
+
+export function inspectImage(bytes: Uint8Array) {
+  if (!bytes.length || bytes.length > maxImageBytes) throw new Error("分镜图为空或超过 8 MB");
+  const info = imageSize(bytes);
+  if (!["png", "jpg", "webp"].includes(info.type ?? "") || !info.width || !info.height || info.width * info.height > 16000000) {
+    throw new Error("分镜图须为 1600 万像素以内的 PNG、JPEG 或 WebP");
+  }
+  return { width: info.width, height: info.height, extension: info.type as "jpg" | "png" | "webp" };
+}
 
 export function digest(bytes: Uint8Array | string) {
   return createHash("sha256").update(bytes).digest("hex");
@@ -36,24 +45,38 @@ export async function workspace(ctx: Context, exec: ToolRunContext) {
       throw new Error("分镜图须为工作区内的普通文件");
     }
     const bytes = await ctx.fs.readBytes(source, signal, maxImageBytes);
-    const info = imageSize(bytes);
-    if (!["png", "jpg", "webp"].includes(info.type ?? "") || !info.width || !info.height || info.width * info.height > 16000000) {
-      throw new Error("分镜图须为 1600 万像素以内的 PNG、JPEG 或 WebP");
-    }
+    inspectImage(bytes);
     return bytes;
   }
 
-  async function save(name: string, bytes: Uint8Array) {
+  async function output(name: string) {
     signal.throwIfAborted();
-    if (!/^naonao[a-f0-9]{32}\.(mp4|mov|webm|ogv)$/.test(name) || !bytes.length || bytes.length > maxVideoBytes) throw new Error("视频文件无效或超过 100 MB");
+    if (!/^naonao[a-f0-9]{32}\.(mp4|mov|webm|ogv|jpg|png|webp)$/.test(name)) throw new Error("生成文件名无效");
     const target = await ctx.fs.resolve(name, { cwd: directory, signal });
     const path = join(directory, name);
-    if (!ctx.fs.contains(root, target) || ctx.fs.processPath(target) !== path) throw new Error("视频路径已改变");
+    if (!ctx.fs.contains(root, target) || ctx.fs.processPath(target) !== path) throw new Error("输出路径已改变");
     const existing = await ctx.fs.lstat(name, { cwd: directory }, signal);
+    const limit = /\.(jpg|png|webp)$/.test(name) ? maxImageBytes : maxVideoBytes;
+    return { target, path, existing, limit };
+  }
+
+  async function savedFile(name: string, sha256: string) {
+    const { target, existing, limit } = await output(name);
+    if (!existing) return;
+    if (existing.type !== "file" || !existing.size || existing.size > limit || digest(await ctx.fs.readBytes(target, signal, limit)) !== sha256) {
+      throw new Error("原生成文件已改变，未覆盖或再次下单");
+    }
+    return { file: name, bytes: existing.size, sha256 };
+  }
+
+  async function save(name: string, bytes: Uint8Array) {
+    const { target, path, existing, limit } = await output(name);
+    if (!bytes.length || bytes.length > limit) throw new Error("生成文件为空或过大");
+    if (limit === maxImageBytes && !name.endsWith("." + inspectImage(bytes).extension)) throw new Error("分镜图格式与扩展名不符");
     const sha256 = digest(bytes);
     const saved = { file: target.displayPath, bytes: bytes.length, sha256 };
     if (existing) {
-      if (existing.type !== "file" || existing.size !== bytes.length || digest(await ctx.fs.readBytes(target, signal, maxVideoBytes)) !== sha256) {
+      if (existing.type !== "file" || existing.size !== bytes.length || digest(await ctx.fs.readBytes(target, signal, limit)) !== sha256) {
         throw new Error("同名文件已存在且内容不同，未覆盖。请移走该文件后复查原任务");
       }
       return saved;
@@ -74,7 +97,7 @@ export async function workspace(ctx: Context, exec: ToolRunContext) {
     return saved;
   }
 
-  return { image, save, directory };
+  return { image, save, savedFile, directory };
 }
 
 export type Workspace = Awaited<ReturnType<typeof workspace>>;

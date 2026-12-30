@@ -41,7 +41,7 @@ function taskIdFor(directory: string, id: string) {
   return [hex.slice(0, 8), hex.slice(8, 12), "8" + hex.slice(13, 16), "a" + hex.slice(17, 20), hex.slice(20, 32)].join("-");
 }
 
-async function readBytes(response: Response, limit: number) {
+export async function readBytes(response: Response, limit: number) {
   if (!response.body) throw new Error("naonao 未返回内容");
   const reader = response.body.getReader();
   const chunks: Uint8Array[] = [];
@@ -58,14 +58,16 @@ async function readBytes(response: Response, limit: number) {
   } finally { await reader.cancel().catch(() => {}); }
 }
 
-export function studio(ctx: Context) {
+export function launchSetting(ctx: Context, key: string) {
   // 只接受启动环境和用户主配置，项目目录的 .env 不能把私有令牌转发到另一个站点。
-  const environment = ctx.get("launchEnvironment");
-  const setting = (key: string) => environment?.getFrom(key, ["process", "user-env"])?.value;
-  const token = setting("NAONAO_HARNESS_TOKEN");
+  return ctx.get("launchEnvironment")?.getFrom(key, ["process", "user-env"])?.value;
+}
+
+export function studio(ctx: Context) {
+  const token = launchSetting(ctx, "NAONAO_HARNESS_TOKEN");
   if (!token) return;
   if (!/^[\w-]{32,128}$/.test(token)) throw new Error("请检查 NAONAO_HARNESS_TOKEN 格式");
-  const url = URL.parse(setting("NAONAO_HARNESS_URL") ?? "http://127.0.0.1:3100");
+  const url = URL.parse(launchSetting(ctx, "NAONAO_HARNESS_URL") ?? "http://127.0.0.1:3100");
   if (!url || url.pathname !== "/" || url.username || url.password || url.search || url.hash ||
     (url.protocol !== "https:" && !(url.protocol === "http:" && ["127.0.0.1", "[::1]", "localhost"].includes(url.hostname)))) {
     throw new Error("NAONAO_HARNESS_URL 须为 HTTPS 站点或本机回环 HTTP 地址，不能带路径、凭据或参数");

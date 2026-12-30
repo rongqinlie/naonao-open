@@ -1,7 +1,7 @@
 {
   "name": "toonflow",
   "private": true,
-  "description": "naonao 是 DeepSeek Harness 的开源视频生成插件，支持本地分镜渲染，也可连接自托管服务调用 AI 视频模型、编辑画布。",
+  "description": "naonao 是 DeepSeek Harness 的开源视频生成插件。在对话中直连火山方舟，用 Seedream 生成分镜图、Seedance 生成视频，也支持本地预演和自托管画布。",
   "author": "HBAI-Ltd <ltlctools@outlook.com>",
   "license": "MIT",
   "homepage": "https://github.com/rongqinlie/naonao-open#readme",
