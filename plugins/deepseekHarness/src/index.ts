@@ -3,7 +3,7 @@ import { Worker } from "node:worker_threads";
 import type { Context } from "@deepseek-ai/cordis";
 import type { JsonSchemaNode, ToolRunContext } from "@deepseek-ai/dsh-tools";
 import { z } from "zod";
-import { ark, arkProvider, imageSchema } from "./ark";
+import { ark, arkProvider, imageSchema, videoDownloadTimeoutMs } from "./ark";
 import { setupArk } from "./arkModels";
 import type { RenderInput } from "./renderer";
 import { modelSchema, requestSchema, statusSchema, studio, submitSchema, taskSchema } from "./studio";
@@ -79,8 +79,11 @@ export function apply(ctx: Context) {
   const direct = ark(ctx);
   function register<T extends z.ZodObject>(name: string, description: string, schema: T, output: z.ZodObject,
     execute: (args: z.output<T>, exec: ToolRunContext) => Promise<object>) {
+    // 沿用原编号提交也会进入取片流程，下载之外还需留出轮询、校验和保存时间。
+    const canDownload = name === "naonao_video_status" || name === "naonao_generate_video";
     ctx.tools.register({
-      name, description, parameters: toolSchema(schema), timeoutMs: 240000,
+      name, description, parameters: toolSchema(schema),
+      timeoutMs: canDownload ? videoDownloadTimeoutMs + 2 * 60 * 1000 : 240000,
       output: {
         schema: toolSchema(output) as JsonSchemaNode,
         render: (_args, result) => [{ type: "text", text: JSON.stringify(result) }],

@@ -8,6 +8,7 @@ import { readBytes, requestSchema, submitSchema, type statusSchema } from "./stu
 import { digest, inspectImage, maxVideoBytes, type Workspace } from "./workspace";
 
 export const arkProvider = "volcengineArk";
+export const videoDownloadTimeoutMs = 10 * 60 * 1000;
 const originalImage = "doubao-seedream-5-0-flash-260915";
 const originalVideo = "doubao-seedance-2-0-fast-260128";
 const imageSizes = { "16:9": "2048x1152", "9:16": "1152x2048", "1:1": "1536x1536" };
@@ -43,13 +44,24 @@ async function fetchVideo(address: string, signal: AbortSignal) {
   if (!url || url.protocol !== "https:" || url.username || url.password || url.port || !url.hostname.endsWith(".volces.com")) {
     throw new Error("方舟视频下载域名异常，请核对原任务，未向其他站点发送凭据");
   }
-  const response = await fetch(url, { redirect: "error", credentials: "omit", signal: AbortSignal.any([signal, AbortSignal.timeout(90000)]) })
-    .catch(() => { throw new Error("无法下载方舟视频，请用原编号复查"); });
-  if (!response.ok) {
+  const downloadSignal = AbortSignal.any([signal, AbortSignal.timeout(videoDownloadTimeoutMs)]);
+  const response = await fetch(url, {
+    redirect: "error", credentials: "omit", signal: downloadSignal,
+  }).catch(() => {
+    signal.throwIfAborted();
+    throw new Error("方舟已生成视频，暂时无法连接下载地址。请用原编号取回 MP4，不要重新下单。");
+  });
+  if (response.status !== 200) {
     await response.body?.cancel();
     throw new Error("方舟成片下载失败，HTTP " + response.status + "。请在链接过期前复查原任务");
   }
-  const data = await readBytes(response, maxVideoBytes);
+  const data = await readBytes(response, maxVideoBytes).catch((error) => {
+    signal.throwIfAborted();
+    if (downloadSignal.aborted || error instanceof TypeError) {
+      throw new Error("方舟已生成视频，下载超时或中断。请用原编号取回 MP4，不要重新下单。");
+    }
+    throw error;
+  });
   if (data.length < 24 || data.toString("ascii", 4, 8) !== "ftyp") throw new Error("方舟返回的成片不是有效的 MP4");
   return data;
 }

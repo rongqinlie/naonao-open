@@ -6,7 +6,7 @@
 
 ## 第一步　下载插件
 
-[**下载 naonao v1.2.0 安装包**](https://raw.githubusercontent.com/rongqinlie/naonao-open/openSource/plugins/deepseekHarness.tgz?v=1.2.0)　·　[下载 DeepSeek Harness 桌面版](https://github.com/deepseek-ai/deepseek-harness/releases)
+[**下载 naonao v1.2.1 安装包**](https://raw.githubusercontent.com/rongqinlie/naonao-open/openSource/plugins/deepseekHarness.tgz?v=1.2.1)　·　[下载 DeepSeek Harness 桌面版](https://github.com/deepseek-ai/deepseek-harness/releases)
 
 保留 `deepseekHarness.tgz`，**无需解压**。选中文件，macOS 按 `⌥⌘C` 复制路径，Windows 右击选择「复制为路径」。
 
@@ -43,8 +43,8 @@
 
 - **升级**　等任务完成后卸载旧插件，再按第二步安装。已有环境密钥可继续使用。
 - **检测连接**　只查询模型列表，不生成素材。模型可见时仍需确认已开通并授权。
-- **断线取片**　回到原会话，发送「用原视频编号查询进度，完成后取回 MP4，不要重新下单」。
-- **安装包 SHA-256**　`71f067ccc3780e695a89777f8b34e39352e9f15077a694fbd6fac7f592b5af10`
+- **断线取片**　方舟成片单次下载最多等待 10 分钟。若中断，回到原工作区的原会话，发送「用原视频编号查询进度，完成后取回 MP4，不要重新下单」。
+- **安装包 SHA-256**　`4e5d3aad3e712637957fb589c9af8eca987e89394f09a4a36774714b62bff078`
 
 </details>
 

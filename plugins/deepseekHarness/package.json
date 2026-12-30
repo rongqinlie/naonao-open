@@ -1,6 +1,6 @@
 {
   "name": "dsh-plugin-naonao-video",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "description": "naonao 视频生成 · 在 DeepSeek Harness 的「设置 → naonao 视频」填写火山方舟 API Key，选择生图和视频模型，即可在对话中制作短片。",
   "type": "module",
   "license": "MIT",
