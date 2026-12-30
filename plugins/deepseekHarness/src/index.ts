@@ -4,6 +4,7 @@ import type { Context } from "@deepseek-ai/cordis";
 import type { JsonSchemaNode, ToolRunContext } from "@deepseek-ai/dsh-tools";
 import { z } from "zod";
 import { ark, arkProvider, imageSchema } from "./ark";
+import { setupArk } from "./arkModels";
 import type { RenderInput } from "./renderer";
 import { modelSchema, requestSchema, statusSchema, studio, submitSchema, taskSchema } from "./studio";
 import { workspace } from "./workspace";
@@ -76,7 +77,6 @@ function toolSchema(schema: z.ZodObject) {
 
 export function apply(ctx: Context) {
   const direct = ark(ctx);
-  const setupArk = "请在 Harness 用户目录的 .env 中配置 NAONAO_ARK_API_KEY 后重启，勿将密钥发到对话中";
   function register<T extends z.ZodObject>(name: string, description: string, schema: T, output: z.ZodObject,
     execute: (args: z.output<T>, exec: ToolRunContext) => Promise<object>) {
     ctx.tools.register({
@@ -121,29 +121,35 @@ export function apply(ctx: Context) {
     } finally { rendering = false; }
   });
 
-  register("naonao_video_models", "先查分镜生图 imageModels 和视频 models。火山方舟支持 Seedream 生图后将结果作为 Seedance 首帧。local 和 localMotion 仅为本地渲染，不是 AI 生成。缺少模型时告知用户所需配置，禁止用渲染替代。", z.strictObject({}), modelsOutput, async (_, exec) => {
+  register("naonao_video_models", "先查分镜生图 imageModels 和视频 models。火山方舟支持 Seedream 生图后将结果作为 Seedance 首帧。local 和 localMotion 仅为本地渲染，不是 AI 生成。缺少方舟模型时指引用户打开「设置 → naonao 视频」，不要索取密钥或用渲染替代。", z.strictObject({}), modelsOutput, async (_, exec) => {
     const client = studio(ctx);
-    const catalog = await direct?.models(exec.signal);
+    const catalog = await direct.models(exec.signal);
     const models = client ? await client.models(exec.signal) : [];
     return {
-      local: true, connected: !!(client || direct), models: [...(catalog?.models ?? []), ...models],
+      local: true, connected: !!(client || catalog), models: [...(catalog?.models ?? []), ...models],
       imageModels: catalog?.imageModels ?? [],
-      guidance: catalog ? "方舟返回账号可见模型，实际调用还需开通模型并授予 Key 权限。生图和视频使用同一画幅，首帧传图片工具返回的 file。" : setupArk,
+      guidance: catalog ? "方舟只列出「设置 → naonao 视频」已选择且账号可见的模型，实际调用还需开通并授权。生图和视频使用同一画幅，首帧传图片工具返回的 file。" : setupArk,
     };
   });
 
   ctx.on("tools/pre-execute", async (exec, next) => {
     const decision = await next();
     if (decision.kind !== "allow") return decision;
-    if (exec.name === "naonao_generate_image" && direct) {
+    if (exec.name === "naonao_generate_image") {
       const args = imageSchema.safeParse(exec.arguments).data;
-      if (args) return { kind: "ask", reason: "将分镜 " + args.requestId + " 的提示词发送给火山方舟 " + args.modelId + "，付费生成一张 " + args.ratio + " 图片。" };
+      if (!args) return decision;
+      const { error } = await direct.selection(false, args.modelId);
+      if (error) return { kind: "deny", reason: error };
+      return { kind: "ask", reason: "将分镜 " + args.requestId + " 的提示词发送给火山方舟 " + args.modelId + "，付费生成一张 " + args.ratio + " 图片。" };
     }
     if (exec.name === "naonao_generate_video") {
       const parsed = submitSchema.safeParse(exec.arguments);
       if (!parsed.success) return decision;
       const { providerId, modelId, images, duration, requestId, resolution } = parsed.data;
-      if (providerId === arkProvider ? !direct : !studio(ctx)) return decision;
+      if (providerId === arkProvider) {
+        const { error } = await direct.selection(true, modelId);
+        if (error) return { kind: "deny", reason: error };
+      } else if (!studio(ctx)) return decision;
       return { kind: "ask", reason: "提交镜头 " + requestId + " 到 " + providerId + " / " + modelId + "，发送提示词与 " + (images?.length ?? 0) + " 张图，" + (resolution ?? "") + " " + duration + " 秒。供应商可能收费。" };
     }
     if (exec.name === "naonao_video_status" && statusSchema.safeParse(exec.arguments).data?.resume && studio(ctx)) {
@@ -159,25 +165,23 @@ export function apply(ctx: Context) {
     const client = studio(ctx);
     if (!client) throw new Error("未连接 naonao。请在服务端和 Harness 配置 NAONAO_HARNESS_TOKEN，勿将密钥发到对话中");
     const files = await workspace(ctx, exec);
-    if (action !== "status" && await direct?.hasVideo(files, args.requestId)) {
+    if (action !== "status" && await direct.hasVideo(files, args.requestId)) {
       throw new Error("此编号已有方舟视频任务，未向自托管服务发送请求。请在方舟控制台管理原任务");
     }
     return client.task(action, args, files, exec.signal);
   }
 
-  register("naonao_generate_image", "用火山方舟 Seedream 付费生成一张 AI 分镜图并保存。后续图生视频传入返回的 file 字段，使用相同画幅。超时不自动重提。", imageSchema, imageOutput, async (args, exec) => {
-    if (!direct) throw new Error(setupArk);
+  register("naonao_generate_image", "使用 naonao_video_models 返回的火山方舟 Seedream 模型付费生成一张 AI 分镜图并保存。后续图生视频传入返回的 file 字段，使用相同画幅。超时不自动重提。", imageSchema, imageOutput, async (args, exec) => {
     return direct.submit(await workspace(ctx, exec), args, exec.signal);
   });
   register("naonao_generate_video", "按 naonao_video_models 提交视频任务。火山方舟用 singleImage，images 填一张分镜图的相对路径，画幅与首帧一致。会向供应商发送提示词和图片并计费。用原 requestId 查询，断线或超时禁止换号重提。", submitSchema, taskOutput, async (args, exec) => {
     if (args.providerId !== arkProvider) return remote("generate", args, exec);
-    if (!direct) throw new Error(setupArk);
     return direct.submit(await workspace(ctx, exec), args, exec.signal);
   });
   register("naonao_video_status", "原工作区按 requestId 查询并取回成片。running 时建议 waitSeconds 设为 40 继续查。succeeded 后给出 file，若有 canvas 也一并提供。仅在 resumable 为真且用户同意时才传 resume。", statusSchema, taskOutput, async (args, exec) => {
-    const result = await direct?.status(await workspace(ctx, exec), args, exec.signal);
+    const result = await direct.status(await workspace(ctx, exec), args, exec.signal);
     if (result) return result;
-    if (direct && !studio(ctx)) throw new Error("未找到原视频回执，请核对工作区和镜头编号，不要重复提交");
+    if (!studio(ctx)) throw new Error("未找到原视频回执，请核对工作区和镜头编号，不要重复提交");
     return remote("status", args, exec);
   });
   register("naonao_cancel_video", "仅在用户明确要求时停止自托管 naonao 视频任务，不能保证供应商撤单或退费。方舟直连任务请到火山方舟管理。", requestSchema, taskOutput, (args, exec) => remote("cancel", args, exec));

@@ -1,7 +1,7 @@
 {
   "name": "dsh-plugin-naonao-video",
-  "version": "1.1.0",
-  "description": "naonao 短视频制作 · 在 DeepSeek Harness 调用火山方舟生成分镜图和首帧视频，也可连接自托管模型或本地渲染",
+  "version": "1.2.0",
+  "description": "naonao 视频生成 · 在 DeepSeek Harness 的「设置 → naonao 视频」填写火山方舟 API Key，选择生图和视频模型，即可在对话中制作短片。",
   "type": "module",
   "license": "MIT",
   "homepage": "https://github.com/rongqinlie/naonao-open#deepseek-harness",
@@ -11,8 +11,20 @@
     "directory": "plugins/deepseekHarness"
   },
   "main": "./dist/index.js",
-  "files": ["bundle.yml", "dist/index.js", "dist/renderer.js"],
-  "dsh": { "bundle": { "patch": "./bundle.yml" } },
+  "exports": {
+    ".": "./dist/index.js",
+    "./client": "./dist/client.js",
+    "./package.json": "./package.json",
+    "./bundle.yml": "./bundle.yml"
+  },
+  "files": ["bundle.yml", "dist/index.js", "dist/renderer.js", "dist/client.js"],
+  "dsh": {
+    "bundle": { "patch": "./bundle.yml" },
+    "client": {
+      "platform": "web",
+      "inject": ["@deepseek-ai/dsh-client-ui-settings", "@deepseek-ai/dsh-client-connection"]
+    }
+  },
   "scripts": {
     "build": "bun build.ts && bun pm pack --ignore-scripts --filename ../deepseekHarness.tgz"
   },
@@ -27,12 +39,16 @@
   },
   "devDependencies": {
     "@deepseek-ai/cordis": "4.3.0",
+    "@deepseek-ai/dsh-client-connection": "0.4.0-rc.1",
+    "@deepseek-ai/dsh-client-ui-primitives": "0.4.0-rc.1",
+    "@deepseek-ai/dsh-credentials": "0.4.0-rc.1",
     "@deepseek-ai/dsh-fs": "0.4.0-rc.1",
     "@deepseek-ai/dsh-launch-environment": "0.4.0-rc.1",
     "@deepseek-ai/dsh-sandbox-policy": "0.4.0-rc.1",
     "@deepseek-ai/dsh-storage-domain": "0.4.0-rc.1",
     "@deepseek-ai/dsh-tools": "0.4.0-rc.1",
     "@deepseek-ai/dsh-working-directory": "0.4.0-rc.1",
-    "@types/node": "26.5.0"
+    "@types/node": "26.5.0",
+    "@types/react": "19.2.2"
   }
 }
